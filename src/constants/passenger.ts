@@ -30,11 +30,13 @@ export const PASSENGER_ZONE_DM: Record<PassengerZoneTier, number> = {
   red: -4,
 };
 
+// «Buscando pasajero de tercera clase: MD +1» (p. 239), y la tercera clase es el
+// pasaje básico (p. 238). El pasaje bajo no lleva modificador.
 export const PASSENGER_CLASS_DM: Record<PassengerClass, number> = {
   high: -4,
   middle: 0,
-  basic: 0,
-  low: 2,
+  basic: 1,
+  low: 0,
 };
 
 // Passage and Freight table (Cr per seat, per parsec distance).
@@ -68,8 +70,6 @@ export const PASSENGER_STARPORT_OPTIONS: PassengerStarport[] = ["A", "B", "C", "
 export const PASSENGER_ZONE_OPTIONS: PassengerZoneTier[] = ["green", "amber", "red"];
 export const PASSENGER_CLASS_OPTIONS: PassengerClass[] = ["high", "middle", "basic", "low"];
 
-// Input clamps from the spec.
-export const BROKER_EFFECT_MIN = -3;
-export const BROKER_EFFECT_MAX = 6;
+// Input clamps. The check's Effect has none: the rulebook applies it as rolled.
 export const STEWARD_SKILL_MIN = 0;
 export const STEWARD_SKILL_MAX = 4;

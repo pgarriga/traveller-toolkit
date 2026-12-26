@@ -30,8 +30,6 @@ import { PassengerBanner } from "../components/banners";
 import { IconUsers, IconFileText, IconRefresh, IconShip } from "../components/icons";
 import { COLORS, SECTION_COLORS } from "../constants/colors";
 import {
-  BROKER_EFFECT_MAX,
-  BROKER_EFFECT_MIN,
   PARSEC_OPTIONS,
   PASSAGE_PRICES,
   PASSENGER_CLASS_OPTIONS,
@@ -643,8 +641,6 @@ export const PassengerView: FC<PassengerViewProps> = ({
                 <>
                   <NumberInput
                     id={id}
-                    min={BROKER_EFFECT_MIN}
-                    max={BROKER_EFFECT_MAX}
                     style={inputStyle}
                     value={brokerEffect}
                     onValue={setBrokerEffect}
