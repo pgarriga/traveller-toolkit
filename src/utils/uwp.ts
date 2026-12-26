@@ -1,7 +1,17 @@
 import type { StarportClass } from "../types/uwp";
 import type { StarportData } from "../types/game-data";
 
-const hex = (v: string): number => parseInt(v, 16);
+// "Hexadecimal extendido" de Traveller: sigue más allá de la F y se salta la I y
+// la O, que se confunden con el 1 y el 0. Con `parseInt(c, 16)` un NT 16 ("G",
+// el de Vincennes) no era un número y el mundo entero se daba por inválido.
+const EHEX = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
+/** El valor de un dígito de UWP, o null si no lo es ("?" en mundos sin explorar). */
+export const ehexDigit = (c: string | undefined): number | null => {
+  if (c === undefined || c.length !== 1) return null;
+  const value = EHEX.indexOf(c.toUpperCase());
+  return value < 0 ? null : value;
+};
 
 type StarportLookup = Record<StarportClass, StarportData>;
 
@@ -25,13 +35,14 @@ export const parseUwp = (uwpString: string, STARPORT: StarportLookup): InternalP
 
   const vals: number[] = [];
   for (let i = 1; i < 8; i++) {
-    const v = hex(clean[i]);
-    if (isNaN(v)) return null;
+    const v = ehexDigit(clean[i]);
+    if (v === null) return null;
     vals.push(v);
   }
 
   const [sz, at, hy, po, go, la] = vals;
-  const tl = clean.length >= 9 ? hex(clean[clean.length - 1]) : vals[6];
+  const tl = clean.length >= 9 ? ehexDigit(clean[clean.length - 1]) : vals[6];
+  if (tl === null) return null;
 
   return { sp, sz, at, hy, po, go, la, tl };
 };

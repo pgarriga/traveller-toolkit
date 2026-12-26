@@ -25,6 +25,7 @@ export const STARPORT_DM: Record<FreightStarport, number> = {
 };
 
 export const TECH_LEVEL_DM: Record<TechLevelTier, number> = {
+  veryLow: -1,
   low: -1,
   mid: 0,
   high: 2,
@@ -50,13 +51,6 @@ export const TONS_PER_LOT_DIE: Record<LotType, number> = {
   incidental: 1,
 };
 
-// Mean tons per lot when actual dice are not provided (mean of 1D6 = 3.5).
-export const MEAN_TONS_PER_LOT: Record<LotType, number> = {
-  major: 35,
-  minor: 17.5,
-  incidental: 3.5,
-};
-
 export const FREIGHT_RATES_PER_TON: Record<ParsecDistance, number> = {
   1: 1000,
   2: 1600,
@@ -66,14 +60,15 @@ export const FREIGHT_RATES_PER_TON: Record<ParsecDistance, number> = {
   6: 32000,
 };
 
-// Traffic table: 2D + DM → number of lots to roll
-export const lotsFromTraffic = (roll: number): number => {
+// Tabla "Tráfico de mercancías" (p. 241): 2D + MD → cuántos DADOS de lotes hay.
+// "3D" son tres dados que se suman, no tres lotes.
+export const lotDiceFromTraffic = (roll: number): number => {
   if (roll <= 1) return 0;
   if (roll <= 3) return 1;
   if (roll <= 5) return 2;
-  if (roll <= 7) return 3;
-  if (roll <= 10) return 4;
-  if (roll <= 13) return 5;
+  if (roll <= 8) return 3;
+  if (roll <= 11) return 4;
+  if (roll <= 14) return 5;
   if (roll <= 16) return 6;
   if (roll === 17) return 7;
   if (roll === 18) return 8;
@@ -81,11 +76,11 @@ export const lotsFromTraffic = (roll: number): number => {
   return 10;
 };
 
-// Reference late payment multiplier (Core Rulebook variable 1D+4 × 10%; -50% reference)
-export const LATE_PAYMENT_MULTIPLIER = 0.5;
+/** Entregar tarde reduce el pago en 1D+4 × 10 %: entre un 50 y un 100 %. */
+export const latePenaltyPercent = (die: number): number => (die + 4) * 10;
 
 export const PARSEC_OPTIONS: ParsecDistance[] = [1, 2, 3, 4, 5, 6];
 export const POPULATION_OPTIONS: PopulationTier[] = ["low", "mid", "high", "veryHigh"];
 export const STARPORT_OPTIONS: FreightStarport[] = ["A", "B", "C", "E", "X"];
-export const TECH_LEVEL_OPTIONS: TechLevelTier[] = ["low", "mid", "high"];
+export const TECH_LEVEL_OPTIONS: TechLevelTier[] = ["veryLow", "low", "mid", "high"];
 export const ZONE_OPTIONS: FreightZoneTier[] = ["green", "amber", "red"];

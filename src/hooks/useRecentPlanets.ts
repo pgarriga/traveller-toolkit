@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import type { RecentPlanet, TravellerMapWorld, ZoneCode } from "../types/uwp";
 import { ZONES } from "../constants/zones";
 import { STORAGE_KEYS } from "../constants/storage";
+import { usePersistentState } from "./usePersistentState";
 
-const STORAGE_KEY = STORAGE_KEYS.recentPlanets;
 const MAX_RECENT_PLANETS = 20;
 
 const ZONE_CODES: readonly string[] = [ZONES.GREEN, ZONES.AMBER, ZONES.RED];
@@ -32,9 +32,18 @@ const isRecentPlanet = (raw: unknown): raw is RecentPlanet => {
   );
 };
 
+const NO_PLANETS: RecentPlanet[] = [];
+
+const isRecentList = (raw: unknown): raw is RecentPlanet[] =>
+  Array.isArray(raw) && raw.every(isRecentPlanet);
+
+// Bad entries are dropped rather than the whole history: one unreadable world
+// should not cost the player the rest.
+const recoverRecentList = (raw: unknown): RecentPlanet[] | null =>
+  Array.isArray(raw) ? raw.filter(isRecentPlanet) : null;
+
 interface UseRecentPlanetsReturn {
   recentPlanets: RecentPlanet[];
-  dataLoaded: boolean;
   savePlanet: (uwp: string, name: string, zone?: ZoneCode, world?: TravellerMapWorld) => void;
   loadPlanet: (planet: RecentPlanet) => RecentPlanet;
   deletePlanet: (planetUwp: string) => void;
@@ -43,35 +52,9 @@ interface UseRecentPlanetsReturn {
 }
 
 export const useRecentPlanets = (): UseRecentPlanetsReturn => {
-  const [recentPlanets, setRecentPlanets] = useState<RecentPlanet[]>([]);
-  const [dataLoaded, setDataLoaded] = useState(false);
-
-  // Load from localStorage on mount. Bad entries are dropped rather than the
-  // whole history: one unreadable world should not cost the player the rest.
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed: unknown = JSON.parse(stored);
-        setRecentPlanets(Array.isArray(parsed) ? parsed.filter(isRecentPlanet) : []);
-      }
-    } catch (e) {
-      console.error("Failed to load recent planets:", e);
-      localStorage.removeItem(STORAGE_KEY);
-    }
-    setDataLoaded(true);
-  }, []);
-
-  // Sync to localStorage when data changes
-  useEffect(() => {
-    if (dataLoaded) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(recentPlanets));
-      } catch (e) {
-        console.error("Failed to save recent planets:", e);
-      }
-    }
-  }, [recentPlanets, dataLoaded]);
+  const [recentPlanets, setRecentPlanets] = usePersistentState<RecentPlanet[]>(
+    STORAGE_KEYS.recentPlanets, NO_PLANETS, isRecentList, recoverRecentList,
+  );
 
   // Save or update a planet
   const savePlanet = useCallback((uwp: string, name: string, zone: ZoneCode = ZONES.GREEN as ZoneCode, world?: TravellerMapWorld) => {
@@ -90,7 +73,7 @@ export const useRecentPlanets = (): UseRecentPlanetsReturn => {
         ...filtered
       ].slice(0, MAX_RECENT_PLANETS);
     });
-  }, []);
+  }, [setRecentPlanets]);
 
   // Load a planet (moves to top of list)
   const loadPlanet = useCallback((planet: RecentPlanet): RecentPlanet => {
@@ -100,17 +83,17 @@ export const useRecentPlanets = (): UseRecentPlanetsReturn => {
       return [updatedPlanet, ...filtered];
     });
     return planet;
-  }, []);
+  }, [setRecentPlanets]);
 
   // Delete a planet
   const deletePlanet = useCallback((planetUwp: string) => {
     setRecentPlanets(prev => prev.filter(p => p.uwp !== planetUwp));
-  }, []);
+  }, [setRecentPlanets]);
 
   // Clear all planets
   const clearAllPlanets = useCallback(() => {
     setRecentPlanets([]);
-  }, []);
+  }, [setRecentPlanets]);
 
   // Find a planet by UWP
   const findPlanet = useCallback((uwp: string): RecentPlanet | undefined => {
@@ -119,7 +102,6 @@ export const useRecentPlanets = (): UseRecentPlanetsReturn => {
 
   return {
     recentPlanets,
-    dataLoaded,
     savePlanet,
     loadPlanet,
     deletePlanet,

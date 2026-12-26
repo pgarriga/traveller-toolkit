@@ -26,6 +26,7 @@ import { Button } from "../components/ui/Button";
 import { JumpCountField, JumpsBreakdown, distributeJumps } from "../components/ui/JumpsEditor";
 import { WorldPicker } from "../components/ui/WorldPicker";
 import { Field } from "../components/ui/Field";
+import { NumberInput } from "../components/ui/NumberInput";
 import { PageHeader } from "../components/ui/PageHeader";
 import { FreightBanner } from "../components/banners";
 import { IconBox, IconFileText, IconRefresh, IconShip } from "../components/icons";
@@ -46,7 +47,6 @@ import {
   MAIL_SOC_DM_MIN,
   MAIL_TONS_PER_CONTAINER,
   findMailRank,
-  rollD6 as rollMailD6,
 } from "../constants/mail";
 import type { ShipTemplate } from "../constants/shipTemplates";
 import { STORAGE_KEYS, isFiniteNumber } from "../constants/storage";
@@ -54,6 +54,7 @@ import { usePersistentState } from "../hooks/usePersistentState";
 import { useShip } from "../hooks/useShip";
 import { calculateFreight } from "../utils/freight";
 import { calculateMail } from "../utils/mail";
+import { roll2D, rollD6, rollD6Array, rollD6Sum } from "../utils/dice";
 import { planetToFreightWorld } from "../utils/planetToWorldInputs";
 import { formatCredits, formatTons } from "../utils/format";
 
@@ -103,16 +104,6 @@ const isMailUserInputs = (raw: unknown): raw is MailUserInputs => {
   );
 };
 
-const clampInt = (n: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, n));
-
-const parseClampedInt = (raw: string, min: number, max: number, fallback: number): number => {
-  if (raw.trim() === "") return fallback;
-  const n = parseInt(raw, 10);
-  if (Number.isNaN(n)) return fallback;
-  return clampInt(n, min, max);
-};
-
 const populationKey = (p: PopulationTier): string => {
   switch (p) {
     case "low": return "freightPopLow";
@@ -124,6 +115,7 @@ const populationKey = (p: PopulationTier): string => {
 
 const tlKey = (tl: TechLevelTier): string => {
   switch (tl) {
+    case "veryLow": return "freightTLVeryLow";
     case "low": return "freightTLLow";
     case "mid": return "freightTLMid";
     case "high": return "freightTLHigh";
@@ -167,8 +159,19 @@ const parseRollInput = (raw: string): number | null => {
   return Math.max(2, Math.min(12, n));
 };
 
-const rollD6Array = (count: number): number[] =>
-  Array.from({ length: Math.max(0, count) }, () => Math.floor(Math.random() * 6) + 1);
+/**
+ * La ruta con la que se tiró. El resultado y el contrato se leen de aquí y no
+ * del formulario: si no, cambiar los pársecs después de calcular facturaba unas
+ * líneas con la ruta nueva y un total con la vieja.
+ */
+interface CalculatedRoute {
+  origin: FreightWorldInputs;
+  destination: FreightWorldInputs;
+  originLinkUwp: string | null;
+  destinationLinkUwp: string | null;
+  parsecs: ParsecDistance;
+  jumps: ParsecDistance[];
+}
 
 export const FreightView: FC<FreightViewProps> = ({
   theme,
@@ -230,29 +233,33 @@ export const FreightView: FC<FreightViewProps> = ({
     rollMajor: parseRollInput(rollMajorRaw),
     rollMinor: parseRollInput(rollMinorRaw),
     rollIncidental: parseRollInput(rollIncidentalRaw),
-    diceMajor: [],
-    diceMinor: [],
-    diceIncidental: [],
+    diceMajor: null,
+    diceMinor: null,
+    diceIncidental: null,
     onTime,
+    lateDie: null,
   }), [origin, destination, parsecs, jumps, cargoBay, skillEffect, rollMajorRaw, rollMinorRaw, rollIncidentalRaw, onTime]);
 
   const liveResult = useMemo(() => calculateFreight(inputs, t), [inputs, t]);
 
-  const lowTL = origin.techLevel === "low" || destination.techLevel === "low";
+  // El correo penaliza NT 5 o menos, no el NT 6 que sí penaliza la carga.
+  const lowTL = origin.techLevel === "veryLow" || destination.techLevel === "veryLow";
   const mailInputs: MailInputs = useMemo(
     () => ({ ...mailExtras, lowTL, freightTrafficDM: liveResult.baseDM }),
     [mailExtras, lowTL, liveResult.baseDM],
   );
   const liveMail = useMemo(() => calculateMail(mailInputs, t), [mailInputs, t]);
 
+  const [calculatedResult, setCalculatedResult] = useState<FreightResult | null>(null);
+  const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
+
   // Una línea por salto. Con un solo salto no hay nada que desglosar: la
   // tarifa de la tabla ya es la del viaje entero.
-  const perJumpRate: string[] = jumps.length > 1
-    ? jumps.map(j => `J-${j} · ${formatCredits(FREIGHT_RATES_PER_TON[j], lang)} /t`)
+  const perJumpRate: string[] = calculatedRoute !== null && calculatedRoute.jumps.length > 1
+    ? calculatedRoute.jumps.map(j => `J-${j} · ${formatCredits(FREIGHT_RATES_PER_TON[j], lang)} /t`)
     : [];
 
   const [contractOpen, setContractOpen] = useState<boolean>(false);
-  const [calculatedResult, setCalculatedResult] = useState<FreightResult | null>(null);
   const [mailResult, setMailResult] = useState<MailResult | null>(null);
   const [selectedLots, setSelectedLots] = useState<Set<string>>(new Set());
   const [mailSelected, setMailSelected] = useState<boolean>(false);
@@ -272,14 +279,18 @@ export const FreightView: FC<FreightViewProps> = ({
   const handleCalculate = (): void => {
     const rolledInputs: FreightInputs = {
       ...inputs,
-      diceMajor: rollD6Array(liveResult.lots.major.lots ?? 0),
-      diceMinor: rollD6Array(liveResult.lots.minor.lots ?? 0),
-      diceIncidental: rollD6Array(liveResult.lots.incidental.lots ?? 0),
+      // Dos tiradas: los dados de la tabla suman cuántos lotes hay, y cada lote
+      // tira después el suyo para saber cuánto pesa.
+      diceMajor: rollD6Array(rollD6Sum(liveResult.lots.major.lotDice ?? 0)),
+      diceMinor: rollD6Array(rollD6Sum(liveResult.lots.minor.lotDice ?? 0)),
+      diceIncidental: rollD6Array(rollD6Sum(liveResult.lots.incidental.lotDice ?? 0)),
+      lateDie: onTime ? null : rollD6(),
     };
     setCalculatedResult(calculateFreight(rolledInputs, t));
+    setCalculatedRoute({ origin, destination, originLinkUwp, destinationLinkUwp, parsecs, jumps });
     const manualMail2D = parseRollInput(mailRollRaw);
-    const twoD = manualMail2D ?? rollMailD6() + rollMailD6();
-    setMailResult(calculateMail(mailInputs, t, { twoD, containerD: rollMailD6() }));
+    const twoD = manualMail2D ?? roll2D();
+    setMailResult(calculateMail(mailInputs, t, { twoD, containerD: rollD6() }));
     setSelectedLots(new Set());
     setMailSelected(false);
   };
@@ -299,6 +310,7 @@ export const FreightView: FC<FreightViewProps> = ({
     setOnTime(true);
     setMailRollRaw("");
     setCalculatedResult(null);
+    setCalculatedRoute(null);
     setMailResult(null);
     setSelectedLots(new Set());
     setMailSelected(false);
@@ -351,7 +363,8 @@ export const FreightView: FC<FreightViewProps> = ({
   // Factura de la ruta: cada lote seleccionado es una línea, y el correo entra
   // como una línea más con todos sus contenedores.
   const contractData: ContractData | null = useMemo(() => {
-    if (!calculatedResult || !summary) return null;
+    if (!calculatedResult || !calculatedRoute || !summary) return null;
+    const { origin, destination, originLinkUwp, destinationLinkUwp, parsecs, jumps } = calculatedRoute;
 
     const party = (role: string, world: FreightWorldInputs, linkUwp: string | null): ContractParty => {
       const planet = linkUwp ? recentPlanets.find(p => p.uwp === linkUwp) : undefined;
@@ -426,7 +439,7 @@ export const FreightView: FC<FreightViewProps> = ({
     }
 
     const notes: string[] = [];
-    if (!calculatedResult.onTime) notes.push(t("contractNoteLate"));
+    if (!calculatedResult.onTime) notes.push(t("contractNoteLate").replace("{p}", String(calculatedResult.latePenalty)));
     if (!summary.fitsInBay) notes.push(t("contractNoteExcess"));
 
     return {
@@ -451,8 +464,7 @@ export const FreightView: FC<FreightViewProps> = ({
       notes,
     };
   }, [
-    calculatedResult, summary, selectedLots, lang, t, parsecs, jumps, shipName,
-    origin, destination, originLinkUwp, destinationLinkUwp, recentPlanets,
+    calculatedResult, calculatedRoute, summary, selectedLots, lang, t, shipName, recentPlanets,
   ]);
 
   const inputStyle = {
@@ -572,7 +584,7 @@ export const FreightView: FC<FreightViewProps> = ({
       },
       {
         label: t("freightColLots"),
-        value: lot.lots !== null ? String(lot.lots) : dash,
+        value: lot.lots !== null ? `${lot.lots} (${lot.lotDice}D6)` : dash,
       },
       {
         label: t("freightColTons"),
@@ -690,17 +702,15 @@ export const FreightView: FC<FreightViewProps> = ({
                 </Field>
                 <Field label={t("freightCargoBay")} theme={theme}>
                   {id => (
-                    <input
+                    <NumberInput
                       id={id}
-                      type="number"
                       min={0}
+                      decimal
                       style={inputStyle}
                       value={cargoBay}
                       // Escribe en la fila de carga de la ficha: es la misma bodega, y
                       // el nombre solo se usa si la nave aún no tenía esa línea.
-                      onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                        setCargoTons(Math.max(0, parseInt(e.target.value, 10) || 0), t("shipSecCargo"))
-                      }
+                      onValue={tons => setCargoTons(tons, t("shipSecCargo"))}
                     />
                   )}
                 </Field>
@@ -723,16 +733,7 @@ export const FreightView: FC<FreightViewProps> = ({
             <Field label={t("freightSkillEffect")} theme={theme}>
               {id => (
                 <>
-                  <input
-                    id={id}
-                    type="number"
-                    style={inputStyle}
-                    value={skillEffect}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                      const n = parseInt(e.target.value, 10);
-                      setSkillEffect(Number.isNaN(n) ? 0 : n);
-                    }}
-                  />
+                  <NumberInput id={id} style={inputStyle} value={skillEffect} onValue={setSkillEffect} />
                   <div style={{ fontSize: 11, color: theme.textDimmed, marginTop: 4 }}>
                     {t("freightSkillNote")}
                   </div>
@@ -776,16 +777,13 @@ export const FreightView: FC<FreightViewProps> = ({
             <Field label={t("mailSoc")} theme={theme}>
               {id => (
                 <>
-                  <input
+                  <NumberInput
                     id={id}
-                    type="number"
                     min={MAIL_SOC_DM_MIN}
                     max={MAIL_SOC_DM_MAX}
                     style={inputStyle}
                     value={mailExtras.socDM}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setMailExtras({ ...mailExtras, socDM: parseClampedInt(e.target.value, MAIL_SOC_DM_MIN, MAIL_SOC_DM_MAX, 0) })
-                    }
+                    onValue={socDM => setMailExtras({ ...mailExtras, socDM })}
                   />
                   <div style={{ fontSize: 11, color: theme.textDimmed, marginTop: 4 }}>{t("mailSocHint")}</div>
                 </>
@@ -875,9 +873,9 @@ export const FreightView: FC<FreightViewProps> = ({
           </div>
           <div style={fieldGridStyle}>
             {[
-              { type: "major" as const, label: t(lotKey("major")), expected: liveResult.lots.major.lots, rollValue: rollMajorRaw, setRoll: setRollMajorRaw },
-              { type: "minor" as const, label: t(lotKey("minor")), expected: liveResult.lots.minor.lots, rollValue: rollMinorRaw, setRoll: setRollMinorRaw },
-              { type: "incidental" as const, label: t(lotKey("incidental")), expected: liveResult.lots.incidental.lots, rollValue: rollIncidentalRaw, setRoll: setRollIncidentalRaw },
+              { type: "major" as const, label: t(lotKey("major")), expected: liveResult.lots.major.lotDice, rollValue: rollMajorRaw, setRoll: setRollMajorRaw },
+              { type: "minor" as const, label: t(lotKey("minor")), expected: liveResult.lots.minor.lotDice, rollValue: rollMinorRaw, setRoll: setRollMinorRaw },
+              { type: "incidental" as const, label: t(lotKey("incidental")), expected: liveResult.lots.incidental.lotDice, rollValue: rollIncidentalRaw, setRoll: setRollIncidentalRaw },
             ].map(field => (
               <Field
                 key={field.type}
@@ -1183,7 +1181,7 @@ export const FreightView: FC<FreightViewProps> = ({
                 {!calculatedResult.onTime && (
                   <SummaryRow
                     theme={theme}
-                    label={t("summaryTotalNet")}
+                    label={`${t("summaryTotalNet")} · −${calculatedResult.latePenalty} %`}
                     value={formatCredits(totalNet, lang)}
                     warn
                     strong

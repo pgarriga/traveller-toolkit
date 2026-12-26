@@ -3,6 +3,7 @@ import type {
   FuelPolicy, NearbyFilters, NearbyUwpFacts, NearbyWorld, ShipProfile,
 } from "../types/nearby";
 import type { RawNearbyWorld } from "./travellerMap";
+import { ehexDigit } from "./uwp";
 import {
   FUEL_STARPORTS, REFINED_STARPORTS, STARPORT_RANK, starportRank,
 } from "../constants/nearby";
@@ -33,12 +34,6 @@ export const hexDistance = (ax: number, ay: number, bx: number, by: number): num
   );
 };
 
-const hexDigit = (c: string | undefined): number | null => {
-  if (!c) return null;
-  const v = parseInt(c, 16);
-  return Number.isNaN(v) ? null : v;
-};
-
 /**
  * Pulls out only the UWP fields the filters need.
  *
@@ -54,9 +49,9 @@ const uwpFacts = (uwp: string): NearbyUwpFacts => {
   const dash = clean.lastIndexOf("-");
   return {
     starport,
-    hydrographics: hexDigit(clean[3]),
-    population: hexDigit(clean[4]),
-    techLevel: dash >= 0 ? hexDigit(clean[dash + 1]) : null,
+    hydrographics: ehexDigit(clean[3]),
+    population: ehexDigit(clean[4]),
+    techLevel: dash >= 0 ? ehexDigit(clean[dash + 1]) : null,
   };
 };
 

@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { readStorage, writeStorage } from "../utils/storage";
 
-const write = (key: string, value: unknown): void => {
+const write = (key: string, value: unknown): void => writeStorage(key, JSON.stringify(value));
+
+/** JSON de localStorage, o undefined si no hay nada o no se puede leer. */
+const parse = (stored: string | null): unknown => {
+  if (stored === null) return undefined;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    return JSON.parse(stored) as unknown;
   } catch {
-    // Sin persistencia, pero la sesión sigue funcionando en memoria.
+    return undefined;
   }
 };
 
@@ -26,6 +31,23 @@ const notify = (key: string, value: unknown): void => {
 };
 
 /**
+ * Y las demás PESTAÑAS. El navegador avisa a todas menos a la que escribe; sin
+ * escucharlo, cada una seguía con la copia que leyó al abrirse y el siguiente
+ * cambio la guardaba entera encima de lo que hubiera hecho la otra: con dos
+ * pestañas abiertas, crear una nave en cada una dejaba solo la última.
+ *
+ * Un único oyente para todo el módulo, y no uno por hook, para que los
+ * componentes que comparten clave reciban el mismo objeto.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", event => {
+    if (event.key === null) return;
+    const value = parse(event.newValue);
+    if (value !== undefined) notify(event.key, value);
+  });
+}
+
+/**
  * Estado que sobrevive a recargas del navegador y al botón de "nueva búsqueda".
  * Pensado para datos de nave/tripulación (habilidades, bodega, rango) que el
  * jugador cambia muy de vez en cuando, no para datos de ruta.
@@ -33,22 +55,22 @@ const notify = (key: string, value: unknown): void => {
  * El type guard es obligatorio a propósito: lo que hay en localStorage puede
  * venir de una versión anterior de la app o estar manipulado, así que nunca se
  * confía en ello sin validar.
+ *
+ * `recover` es la segunda oportunidad de un dato que no pasa el guard: devuelve
+ * lo que se pueda salvar, o null. Sin él se vuelve al valor por defecto, que en
+ * una lista significa perderla entera por un solo elemento malo.
  */
 export const usePersistentState = <T>(
   key: string,
   fallback: T,
   isValid: (raw: unknown) => raw is T,
+  recover?: (raw: unknown) => T | null,
 ): [T, Dispatch<SetStateAction<T>>] => {
   const [value, setValue] = useState<T>(() => {
-    try {
-      const stored = localStorage.getItem(key);
-      if (stored === null) return fallback;
-      const parsed: unknown = JSON.parse(stored);
-      return isValid(parsed) ? parsed : fallback;
-    } catch {
-      // JSON corrupto o localStorage no disponible (modo privado, cuota llena).
-      return fallback;
-    }
+    const parsed = parse(readStorage(key));
+    if (parsed === undefined) return fallback;
+    if (isValid(parsed)) return parsed;
+    return recover?.(parsed) ?? fallback;
   });
 
   /**
@@ -61,7 +83,6 @@ export const usePersistentState = <T>(
    * que pase con el árbol, el dato está en disco. Con una función de
    * actualización no se puede —hace falta el valor anterior—, así que esa se
    * escribe dentro, que es el caso de quien se queda en la página escribiendo.
-   * En ambos casos el efecto de abajo vuelve a escribir lo mismo, sin daño.
    */
   const persist = useCallback<Dispatch<SetStateAction<T>>>(
     action => {
@@ -79,11 +100,21 @@ export const usePersistentState = <T>(
     [key],
   );
 
+  /**
+   * Al montar se guarda lo que no estuviera ya en disco: el valor por defecto,
+   * una flota migrada o una recuperada. Solo al montar: escribir en cada cambio
+   * devolvería al disco también lo que acaba de llegar de OTRA pestaña, y si
+   * esta va por detrás pisaría lo más nuevo con lo que recibió antes.
+   */
   useEffect(() => {
-    write(key, value);
-    // Avisar va AQUÍ y no dentro de `persist`: en la versión funcional, `write`
-    // corre dentro del updater —en plena fase de render— y actualizar desde ahí
-    // otro componente es justo lo que React prohíbe. Un efecto ya es después.
+    if (readStorage(key) !== JSON.stringify(value)) write(key, value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // Avisar va AQUÍ y no dentro de `persist`: en la versión funcional, `write`
+  // corre dentro del updater —en plena fase de render— y actualizar desde ahí
+  // otro componente es justo lo que React prohíbe. Un efecto ya es después.
+  useEffect(() => {
     notify(key, value);
   }, [key, value]);
 

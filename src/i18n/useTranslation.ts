@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import type { Language, LangMode, TranslationFunction } from "../types/i18n";
 import { translations, detectLanguage } from "./translations";
 import { STORAGE_KEYS } from "../constants/storage";
+import { readStorage, writeStorage } from "../utils/storage";
 
 /**
  * Los modos válidos, sacados del propio tipo en vez de escritos a mano: la lista
@@ -21,7 +22,7 @@ interface UseTranslationReturn {
 // Translation hook
 export function useTranslation(): UseTranslationReturn {
   const [langMode, setLangMode] = useState<LangMode>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.lang);
+    const saved = readStorage(STORAGE_KEYS.lang);
     return saved !== null && LANG_MODES.includes(saved) ? (saved as LangMode) : "auto";
   });
 
@@ -33,7 +34,7 @@ export function useTranslation(): UseTranslationReturn {
   const actualLang: Language = langMode === "auto" ? systemLang : langMode;
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.lang, langMode);
+    writeStorage(STORAGE_KEYS.lang, langMode);
   }, [langMode]);
 
   // Registered whatever the mode, so switching back to "auto" already knows the

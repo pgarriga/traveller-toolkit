@@ -1,9 +1,9 @@
 # Traveller Toolkit
 
-[![Version](https://img.shields.io/badge/Version-4.0.1-blue?style=flat-square)](https://github.com/pgarriga/traveller-toolkit)
+[![Version](https://img.shields.io/badge/Version-4.0.2-blue?style=flat-square)](https://github.com/pgarriga/traveller-toolkit)
 [![React](https://img.shields.io/badge/React-19.3-61DAFB?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-8.3-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
 A modern, browser-based set of tools for the **Mongoose Traveller 2nd Edition** tabletop RPG. The home page lists the available tools and you jump into the one you need — no install, no backend, works offline once loaded.
@@ -43,12 +43,12 @@ A modern, browser-based set of tools for the **Mongoose Traveller 2nd Edition** 
 ### Freight Calculator (Mongoose 2e Core Rulebook)
 - **Per-attribute DM breakdown** — Sums population, starport, tech level, zone, parsec penalty and broker effect for origin and destination, with a live preview as you change inputs.
 - **Traffic table** — Enter a 2D roll per lot type (Major / Minor / Incidental) and see how many d6 the program will roll for you (e.g. `(3D6)`).
-- **Automatic dice rolling** — The "Calculate lots" button rolls the d6 internally. Each die becomes one lot:
+- **Automatic dice rolling** — The "Calculate lots" button rolls the d6 internally. The dice of the traffic table are added up to get how many lots there are (`3D6` → 3 to 18 lots), then each lot rolls its own die:
   - Major lot tonnage = die value × 10 t
   - Minor lot tonnage = die value × 5 t
   - Incidental lot tonnage = die value × 1 t
 - **Lot selection** — Each rolled lot is a clickable chip. Toggle them on/off; the summary updates live with selected tons vs total, cargo-bay fit, and gross/net income.
-- **Late-delivery payment** — Optional toggle applies the reference −50% modifier to net income.
+- **Late-delivery payment** — Optional toggle rolls the rulebook's 1D+4 × 10% reduction (50% to 100%) and applies it to the freight, never to the mail.
 - **Gated output** — The "Price per ton", "Available lots" and "Summary" sections only appear after you press "Calculate lots", so the workflow is configure → calculate → pick.
 
 ### Worlds Near Me
@@ -131,6 +131,13 @@ npm run build
 npm run preview
 ```
 
+### Checks
+
+```bash
+npm run typecheck
+npm test
+```
+
 ## Usage
 
 ### Looking up a world
@@ -197,7 +204,7 @@ All UI elements, labels, and game data are fully translated. You can also overri
 src/
 ├── components/
 │   ├── icons/          # SVG icon components (IconSearch, IconPin, IconBox, IconUsers, ...)
-│   ├── ui/             # Button, Section, Row, Field, PageHeader, Modal
+│   ├── ui/             # Button, Section, Row, Field, NumberInput, PageHeader, Modal
 │   ├── ContractModal.tsx # Printable freight / passage contract sheet
 │   ├── ShipCreateModal.tsx # New-ship form: name + type
 │   └── ShipSectionEditor.tsx # One stat-block row of the My Ship sheet
@@ -208,9 +215,10 @@ src/
 ├── types/              # theme, uwp, i18n, game-data, freight, mail, passenger,
 │                       # contract, ship
 ├── utils/              # routing, uwp, freight, mail, passenger, travellerMap,
-│                       # contractImage, format, ship, i18n-helpers
+│                       # contractImage, format, ship, dice, storage, i18n-helpers
 ├── views/              # HomeView, SearchView, RecentWorldsView, ShipView,
 │                       # FreightView, PassengerView, PlanetView, SettingsView
+├── test/               # Mount helper; tests sit beside the code (*.test.ts)
 ├── App.tsx             # Main orchestration: view state + routing + popstate
 ├── index.css           # Global styles + responsive breakpoints
 └── main.tsx            # Entry point (wraps App in ErrorBoundary)

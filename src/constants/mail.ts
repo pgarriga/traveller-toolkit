@@ -93,5 +93,3 @@ export const TRAFFIC_BAND_DM: Record<FreightTrafficBand, number> = {
   high: 1,
   veryHigh: 2,
 } as const;
-
-export const rollD6 = (): number => Math.floor(Math.random() * 6) + 1;

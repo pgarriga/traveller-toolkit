@@ -14,10 +14,12 @@ import {
   isShipBerths,
   isShipSheet,
   newShip,
+  recoverFleet,
   cargoCapacityTons,
   withCargoTons,
   withCountFromLabel,
 } from "../utils/ship";
+import { readStorage, writeStorage } from "../utils/storage";
 import { usePersistentState } from "./usePersistentState";
 
 interface UseShipReturn {
@@ -50,9 +52,9 @@ interface UseShipReturn {
 
 /** Lectura suelta de localStorage, para las claves heredadas que ya no tienen hook. */
 const readLegacy = <T,>(key: string, isValid: (raw: unknown) => raw is T): T | null => {
+  const stored = readStorage(key);
+  if (stored === null) return null;
   try {
-    const stored = localStorage.getItem(key);
-    if (stored === null) return null;
     const parsed: unknown = JSON.parse(stored);
     return isValid(parsed) ? parsed : null;
   } catch {
@@ -93,6 +95,12 @@ const normalise = (sheet: ShipSheet): ShipSheet => {
     ratings: { ...NO_RATINGS, ...sheet.ratings },
     sections,
   };
+};
+
+/** Antes de reparar la flota se aparta una copia: lo que se descarte no se pierde. */
+const recoverStoredFleet = (raw: unknown): Fleet | null => {
+  writeStorage(STORAGE_KEYS.fleetBackup, JSON.stringify(raw));
+  return recoverFleet(raw);
 };
 
 const berthTotal = (berths: ShipBerths): number => berths.high + berths.middle + berths.basic + berths.low;
@@ -163,7 +171,9 @@ export const useShip = (): UseShipReturn => {
   // Memorizado porque initialFleet() lee localStorage: sin esto se construiría
   // una flota de respaldo en cada render para descartarla acto seguido.
   const fallback = useMemo(initialFleet, []);
-  const [stored, setStored] = usePersistentState<Fleet>(STORAGE_KEYS.fleet, fallback, isFleet);
+  const [stored, setStored] = usePersistentState<Fleet>(
+    STORAGE_KEYS.fleet, fallback, isFleet, recoverStoredFleet,
+  );
 
   // Las fichas guardadas se rellenan al leerlas, igual que antes: nadie fuera de
   // este hook tiene por qué saber qué campos pueden faltarle a una ficha vieja.

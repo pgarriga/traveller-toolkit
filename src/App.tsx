@@ -33,7 +33,6 @@ export default function App() {
   const { themeMode, setThemeMode, theme } = useThemeMode();
   const {
     recentPlanets,
-    dataLoaded,
     savePlanet,
     loadPlanet: loadPlanetFromRecent,
     deletePlanet,
@@ -62,9 +61,11 @@ export default function App() {
   const LAW_ARMOR: string[] = useMemo(() => getLAW_ARMOR(lang), [lang]);
 
   // Parse URL on initial load
+  // Once only: `findPlanet` changes with every edit to the history, including the
+  // ones another tab makes, and re-reading the URL then would reset the open
+  // world — and auto-save it back, nameless, if that tab had just deleted it.
   useEffect(() => {
-    if (!dataLoaded) return;
-
+    if (!isInitialLoad.current) return;
     const { view: urlView, uwp: urlUwp } = parseUrl();
 
     if (urlView === "planet" && urlUwp) {
@@ -77,7 +78,7 @@ export default function App() {
       setView(urlView);
     }
     isInitialLoad.current = false;
-  }, [dataLoaded, findPlanet]);
+  }, [findPlanet]);
 
   // Handle browser back/forward buttons.
   //

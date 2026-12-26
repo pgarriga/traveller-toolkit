@@ -65,6 +65,7 @@ src/
 │   │   ├── Section.tsx       # Card section with colored border
 │   │   ├── Row.tsx           # Label-value row for data display
 │   │   ├── Field.tsx         # Labelled form control (useId → label htmlFor) + fieldLabelStyle
+│   │   ├── NumberInput.tsx   # Always-a-number field that lets you type "-3" (draft while focused)
 │   │   ├── PageHeader.tsx    # Shared centered gradient h1 + optional icon
 │   │   ├── Tabs.tsx          # ARIA tablist (arrow keys, roving tabindex); the panels are the caller's
 │   │   ├── JumpsEditor.tsx   # JumpCountField + JumpsBreakdown + distributeJumps (Freight/Passenger)
@@ -91,7 +92,7 @@ src/
 │   ├── colors.ts             # COLORS, SECTION_COLORS, THEMES (with `as const`)
 │   ├── zones.ts              # ZONES, ZONE_COLORS (with `as const`)
 │   ├── gameRules.ts          # SIZE_RULES, ATMO_RULES, LAW_RULES, etc.
-│   ├── freight.ts            # POPULATION_DM, STARPORT_DM, TONS_PER_LOT_DIE, lotsFromTraffic, etc.
+│   ├── freight.ts            # POPULATION_DM, STARPORT_DM, TONS_PER_LOT_DIE, lotDiceFromTraffic, latePenaltyPercent, etc.
 │   ├── mail.ts               # Mail Run constants (rank/soc DMs, container size, etc.)
 │   ├── nearby.ts             # Distance/starport/TL/population filter options, jump + fuel + policy options, DEFAULT_FILTERS, DEFAULT_SHIP
 │   ├── tools.ts              # TOOL_GROUPS: the tool list the home index and the navbar menu share
@@ -108,16 +109,18 @@ src/
 │   └── useShip.ts            # The fleet: create/import/select/delete + the active ship's sheet
 ├── utils/
 │   ├── routing.ts            # URL parsing and building (home, search, freight, passengers, settings, planet)
-│   ├── uwp.ts                # UWP parsing and validation (`parseUwp`)
+│   ├── uwp.ts                # UWP parsing and validation (`parseUwp`, `ehexDigit`: Traveller's extended hex, G = 16)
 │   ├── freight.ts            # calculateFreight (DM breakdown + lot rolling)
 │   ├── mail.ts               # calculateMail (Mail Run)
 │   ├── nearby.ts             # hexDistance, withDistance, filterWorlds, jumpsFromOrigin
 │   ├── passenger.ts          # calculatePassengers
 │   ├── turret.ts             # turretTotals, turretLabel, turretComponent → a fitted turret as a sheet row
-│   ├── ship.ts               # emptyShip, newShip, shipTypeName, componentFromPart, withQuantity, cargoCapacityTons, withCargoTons, newCargoItem, cargoUsedTons, shipPowerRequirements, isShipSheet, isFleet
+│   ├── ship.ts               # emptyShip, newShip, shipTypeName, componentFromPart, withQuantity, cargoCapacityTons, withCargoTons, newCargoItem, cargoUsedTons, shipPowerRequirements, isShipSheet, isFleet, recoverFleet
 │   ├── travellerMap.ts       # searchWorlds() + fetchWorldZone() + fetchJumpWorlds() → Traveller Map API
 │   ├── jumpMapImage.ts       # jumpMapUrl() + jumpMapScale() + projectOnJumpMap() → /api/jumpmap image geometry
 │   ├── contractImage.ts      # renderContractImage() → paints a ContractData onto a canvas, returns a PNG blob
+│   ├── dice.ts               # rollD6, roll2D, rollD6Array, rollD6Sum — the only dice in the app
+│   ├── storage.ts            # readStorage / writeStorage — the only direct localStorage access
 │   ├── download.ts           # saveFile() — the one anchor dance, shared by the contract image and the ship export
 │   ├── shipExport.ts         # shipJsonFile() + shipFromJson() → the sheet as a .json, and back
 │   ├── format.ts             # formatCredits() + formatTons() — the only number formatting in the app
@@ -128,6 +131,7 @@ src/
 │   ├── game-data.ts          # Game data functions (getSTARPORT, getSIZE, etc.)
 │   ├── useTranslation.ts     # Translation hook
 │   └── index.ts              # Re-exports
+├── test/render.tsx           # Mount helper for the component tests
 ├── App.tsx                   # Main orchestration: view state + popstate + routing
 ├── main.tsx                  # React entry point
 ├── vite-env.d.ts             # Vite type declarations
@@ -141,6 +145,7 @@ npm run dev       # Start dev server (usually http://localhost:5173)
 npm run build     # Build for production (outputs to dist/)
 npm run preview   # Preview production build
 npm run typecheck # Type check without emitting files (tsc --noEmit)
+npm test          # Unit and component tests (vitest run)
 ```
 
 ## Key Concepts
@@ -173,8 +178,10 @@ Flow:
 2. **Modificadores (DM)** section updates live — sums per-attribute DMs and shows the base DM.
 3. **Cantidad de lotes** section: one 2D traffic roll per lot type (Major / Minor / Incidental). As the user types the 2D, an `(NDg)` badge next to the label shows how many d6 the program will roll.
 4. **Calculate lots** button triggers `handleCalculate`:
-   - Rolls N d6 internally with `rollD6Array` for each lot type (N from the traffic table).
-   - Each die maps to one lot: tons = die × `TONS_PER_LOT_DIE[type]` (Major × 10, Minor × 5, Incidental × 1).
+   - Rolls the traffic table's N d6 for each lot type and **adds them up**: that sum is the number of lots (the rulebook's "3D" is three dice, not three lots).
+   - Each lot then rolls its own d6: tons = die × `TONS_PER_LOT_DIE[type]` (Major × 10, Minor × 5, Incidental × 1).
+   - Rolls the late-delivery die if the cargo is late: the payment drops by 1D+4 × 10%.
+   - Stores the route it rolled with (`calculatedRoute`). The results and the contract read that, never the live form, so editing the route afterwards cannot produce an invoice whose lines and total disagree. Passenger does the same.
    - Resets `selectedLots` selection state.
 5. **Precio por tonelada**, **Lotes disponibles** and **Resumen** sections only render after the button is pressed (gated on `calculatedResult`).
 6. Each lot chip in **Lotes disponibles** is clickable → toggles in `selectedLots: Set<string>` (keyed `${type}-${idx}`). The Resumen recomputes tons/income live from the selection (no recalculation of the lots themselves).
@@ -516,9 +523,12 @@ from a design would be inventing a rule the sheet does not have.
 ### Data Persistence
 - The fleet (every ship's sheet plus which one is active) is stored in `localStorage` key: `traveller-fleet`
 - `usePersistentState` writes through on `set`, not only in its effect: deleting a ship and going home in the same click unmounts the component in that commit, and neither its effect nor a queued state updater it never re-renders to apply would run. A **plain value** is therefore written to `localStorage` outside React, at event time; only a functional update writes from inside the updater, since it needs the previous value. `useShip`'s `createShip`/`selectShip`/`deleteShip` pass plain values for exactly this reason
+- **Tabs stay in sync**: a module-level `storage` listener hands what another tab writes to every hook on that key. The mount effect is the only one that writes; writing on every change would put another tab's older value back over its newer one
+- **An unreadable row does not cost the fleet**: `recoverFleet` drops or simplifies what fails the guard and keeps the ships, after copying the original to `traveller-fleet-backup`
+- Never touch `localStorage` directly: with storage blocked even naming it throws, and that took the whole app down. Use `utils/storage.ts`
 - Recent planets stored in `localStorage` key: `traveller-recent`
 - Auto-saves when viewing/editing a planet
-- Synced via React effect when `recentPlanets` state changes
+- Goes through `usePersistentState`, like everything else
 
 ## Code Conventions
 
@@ -937,7 +947,6 @@ const { themeMode, setThemeMode, theme }: {
 // Recent planets CRUD - persists to localStorage
 const {
   recentPlanets,      // RecentPlanet[]
-  dataLoaded,         // boolean
   savePlanet,         // (uwp: string, name: string, zone?: ZoneCode) => void
   loadPlanet,         // (planet: RecentPlanet) => RecentPlanet
   deletePlanet,       // (uwp: string) => void
@@ -976,8 +985,8 @@ There is no `types/index.ts` barrel — always import from the specific module.
 ```tsx
 import {
   POPULATION_DM, STARPORT_DM, TECH_LEVEL_DM, ZONE_DM, LOT_TYPE_DM,
-  TONS_PER_LOT_DIE, MEAN_TONS_PER_LOT, FREIGHT_RATES_PER_TON,
-  lotsFromTraffic, LATE_PAYMENT_MULTIPLIER,
+  TONS_PER_LOT_DIE, FREIGHT_RATES_PER_TON,
+  lotDiceFromTraffic, latePenaltyPercent,
   PARSEC_OPTIONS, POPULATION_OPTIONS, STARPORT_OPTIONS, TECH_LEVEL_OPTIONS, ZONE_OPTIONS,
 } from "../constants/freight";
 import { calculateFreight } from "../utils/freight";
@@ -986,7 +995,9 @@ import { calculateFreight } from "../utils/freight";
 // TONS_PER_LOT_DIE.major = 10 (each Major lot = 1D6 × 10 t)
 // TONS_PER_LOT_DIE.minor = 5  (each Minor lot = 1D6 × 5 t)
 // TONS_PER_LOT_DIE.incidental = 1
-// lotsFromTraffic(2D+DM) → number of d6 lots available (Traffic table)
+// lotDiceFromTraffic(2D+DM) → how many d6 to roll; their SUM is the number of lots
+// latePenaltyPercent(die) → 50–100, the % a late delivery takes off the freight
+// TechLevelTier splits TL ≤5 from TL 6: same freight DM, but only ≤5 costs mail its -4
 ```
 
 ## Anti-patterns to Avoid
@@ -1003,7 +1014,7 @@ import { calculateFreight } from "../utils/freight";
 9. **NO duplicating theme/localStorage logic** - Use `useThemeMode` and `useRecentPlanets` hooks
 10. **NO missing ErrorBoundary** - App must be wrapped in ErrorBoundary in main.tsx
 11. **NO ad-hoc page titles** - Use `<PageHeader title=... icon=... />` so every page shares the same gradient h1 (PlanetView is the only exception — it has an editable name input header). The title is normally the tool's name; My Ship passes the **active ship's name** instead, falling back to the tool's when it has none, because that page is the sheet of one ship and the navbar already says which tool it is
-12. **NO hardcoded freight tables** - Use `TONS_PER_LOT_DIE`, `POPULATION_DM`, `lotsFromTraffic`, etc. from `constants/freight.ts`
+12. **NO hardcoded freight tables** - Use `TONS_PER_LOT_DIE`, `POPULATION_DM`, `lotDiceFromTraffic`, etc. from `constants/freight.ts`
 13. **NO live re-rolling of dice during render** - The freight lot d6 are rolled once inside `handleCalculate` on button click; do not call `Math.random` inside `useMemo` or render
 14. **NO ad-hoc number formatting** - Use `formatCredits`/`formatTons` from `utils/format.ts`; never call `toLocaleString` in a view
 15. **NO `<label>` next to its control** - A `<label>` that neither wraps its control nor carries `htmlFor` leaves the control with no accessible name. Use `<Field>`; wrap the control only for checkboxes
@@ -1029,11 +1040,15 @@ import { calculateFreight } from "../utils/freight";
 ### After ANY code changes:
 ```bash
 npm run typecheck  # Type check - MUST pass with no errors
+npm test           # Tests - MUST pass; a rule or bug fix brings its own test
 npm run build      # Build check - MUST succeed
 ```
 
 `vite build` does not type-check, so the build succeeding proves nothing about
-types — both commands have to run. CI runs the same pair before deploying.
+types — all three commands have to run. CI runs the same three before deploying.
+
+Tests sit beside the file they cover (`*.test.ts(x)`). The ones that need a DOM
+start with `// @vitest-environment jsdom` and mount through `src/test/render.tsx`.
 
 ### After UI changes:
 - `/check-responsive` - Verify responsive design works on all screen sizes

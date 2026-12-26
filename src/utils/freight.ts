@@ -14,11 +14,10 @@ import {
   TECH_LEVEL_DM,
   ZONE_DM,
   LOT_TYPE_DM,
-  MEAN_TONS_PER_LOT,
   TONS_PER_LOT_DIE,
   FREIGHT_RATES_PER_TON,
-  lotsFromTraffic,
-  LATE_PAYMENT_MULTIPLIER,
+  lotDiceFromTraffic,
+  latePenaltyPercent,
 } from "../constants/freight";
 
 const worldDM = (world: FreightWorldInputs): number =>
@@ -45,6 +44,7 @@ export const calculateFreight = (
     diceMinor,
     diceIncidental,
     onTime,
+    lateDie,
   } = inputs;
 
   const breakdown: DMBreakdownItem[] = [];
@@ -76,25 +76,15 @@ export const calculateFreight = (
     0,
   );
 
-  const buildLot = (type: LotType, roll: number | null, dice: number[]): LotResult => {
+  const buildLot = (type: LotType, roll: number | null, dice: number[] | null): LotResult => {
     const dm = baseDM + LOT_TYPE_DM[type];
-    const multiplier = TONS_PER_LOT_DIE[type];
-    const trafficLots = roll === null ? null : lotsFromTraffic(roll + dm);
-
-    if (dice.length > 0) {
-      const perLotTons = dice.map(d => d * multiplier);
-      const tons = perLotTons.reduce((sum, t) => sum + t, 0);
-      const income = Math.round(tons * ratePerTon);
-      return { type, dm, lots: dice.length, tons, perLotTons, income };
+    const lotDice = roll === null ? null : lotDiceFromTraffic(roll + dm);
+    if (lotDice === null || dice === null) {
+      return { type, dm, lotDice, lots: null, tons: null, perLotTons: null, income: null };
     }
-
-    if (trafficLots === null) {
-      return { type, dm, lots: null, tons: null, perLotTons: null, income: null };
-    }
-
-    const tons = trafficLots * MEAN_TONS_PER_LOT[type];
-    const income = Math.round(tons * ratePerTon);
-    return { type, dm, lots: trafficLots, tons, perLotTons: null, income };
+    const perLotTons = dice.map(d => d * TONS_PER_LOT_DIE[type]);
+    const tons = perLotTons.reduce((sum, lotTons) => sum + lotTons, 0);
+    return { type, dm, lotDice, lots: dice.length, tons, perLotTons, income: Math.round(tons * ratePerTon) };
   };
 
   const lots: Record<LotType, LotResult> = {
@@ -103,9 +93,7 @@ export const calculateFreight = (
     incidental: buildLot("incidental", rollIncidental, diceIncidental),
   };
 
-  const hasRolls =
-    rollMajor !== null || rollMinor !== null || rollIncidental !== null ||
-    diceMajor.length > 0 || diceMinor.length > 0 || diceIncidental.length > 0;
+  const hasRolls = rollMajor !== null || rollMinor !== null || rollIncidental !== null;
 
   const totalTons = hasRolls
     ? (lots.major.tons ?? 0) + (lots.minor.tons ?? 0) + (lots.incidental.tons ?? 0)
@@ -115,7 +103,8 @@ export const calculateFreight = (
     ? (lots.major.income ?? 0) + (lots.minor.income ?? 0) + (lots.incidental.income ?? 0)
     : null;
 
-  const latePaymentMultiplier = onTime ? 1 : LATE_PAYMENT_MULTIPLIER;
+  const latePenalty = onTime || lateDie === null ? 0 : latePenaltyPercent(lateDie);
+  const latePaymentMultiplier = (100 - latePenalty) / 100;
   const netIncome =
     grossIncome !== null ? Math.round(grossIncome * latePaymentMultiplier) : null;
 
@@ -135,6 +124,7 @@ export const calculateFreight = (
     netIncome,
     ratePerTon,
     onTime,
+    latePenalty,
     latePaymentMultiplier,
   };
 };

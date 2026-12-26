@@ -24,6 +24,7 @@ import { Button } from "../components/ui/Button";
 import { JumpCountField, distributeJumps } from "../components/ui/JumpsEditor";
 import { WorldPicker } from "../components/ui/WorldPicker";
 import { Field } from "../components/ui/Field";
+import { NumberInput } from "../components/ui/NumberInput";
 import { PageHeader } from "../components/ui/PageHeader";
 import { PassengerBanner } from "../components/banners";
 import { IconUsers, IconFileText, IconRefresh, IconShip } from "../components/icons";
@@ -45,6 +46,7 @@ import { STORAGE_KEYS, isFiniteNumber } from "../constants/storage";
 import { usePersistentState } from "../hooks/usePersistentState";
 import { useShip } from "../hooks/useShip";
 import { calculatePassengers } from "../utils/passenger";
+import { roll2D, rollD6Array } from "../utils/dice";
 import { planetToPassengerWorld } from "../utils/planetToWorldInputs";
 import { formatCredits } from "../utils/format";
 
@@ -138,17 +140,15 @@ const parseRollInput = (raw: string): number | null => {
 const clampInt = (n: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, n));
 
-const parseClampedInt = (raw: string, min: number, max: number, fallback: number): number => {
-  if (raw.trim() === "") return fallback;
-  const n = parseInt(raw, 10);
-  if (Number.isNaN(n)) return fallback;
-  return clampInt(n, min, max);
-};
-
-const rollOneD6 = (): number => Math.floor(Math.random() * 6) + 1;
-const rollD6Array = (count: number): number[] =>
-  Array.from({ length: Math.max(0, count) }, rollOneD6);
-const rollTwoD6 = (): number => rollOneD6() + rollOneD6();
+/** La ruta con la que se tiró; ver el mismo tipo en FreightView. */
+interface CalculatedRoute {
+  origin: PassengerWorldInputs;
+  destination: PassengerWorldInputs;
+  originLinkUwp: string | null;
+  destinationLinkUwp: string | null;
+  parsecs: ParsecDistance;
+  jumps: ParsecDistance[];
+}
 
 interface RollState {
   high: string;
@@ -212,6 +212,9 @@ export const PassengerView: FC<PassengerViewProps> = ({
   const [rolls, setRolls] = useState<RollState>(DEFAULT_ROLLS);
   const [contractOpen, setContractOpen] = useState<boolean>(false);
   const [calculatedResult, setCalculatedResult] = useState<PassengerResult | null>(null);
+  const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
+  // El resultado se lee con los saltos con los que se calculó.
+  const resultJumps = calculatedRoute?.jumps ?? jumps;
   const [rolling, setRolling] = useState<boolean>(false);
   const [selected, setSelected] = useState<Record<PassengerClass, number>>(EMPTY_SELECTION);
 
@@ -235,7 +238,7 @@ export const PassengerView: FC<PassengerViewProps> = ({
   const liveResult = useMemo(() => calculatePassengers(liveInputs, t), [liveInputs, t]);
 
   const handleCalculate = (): void => {
-    const auto2D = (manual: number | null): number => manual ?? rollTwoD6();
+    const auto2D = (manual: number | null): number => manual ?? roll2D();
     const planInputs: PassengerInputs = {
       ...liveInputs,
       rollHigh: auto2D(liveInputs.rollHigh),
@@ -252,6 +255,7 @@ export const PassengerView: FC<PassengerViewProps> = ({
       diceLow: rollD6Array(plan.classes.low.diceCount ?? 0),
     };
     setCalculatedResult(calculatePassengers(rolledInputs, t));
+    setCalculatedRoute({ origin, destination, originLinkUwp, destinationLinkUwp, parsecs, jumps });
     setSelected(EMPTY_SELECTION);
     setRolling(true);
     window.setTimeout(() => setRolling(false), 500);
@@ -268,6 +272,7 @@ export const PassengerView: FC<PassengerViewProps> = ({
     setJumpCount(1);
     setRolls(DEFAULT_ROLLS);
     setCalculatedResult(null);
+    setCalculatedRoute(null);
     setRolling(false);
     setSelected(EMPTY_SELECTION);
     setContractOpen(false);
@@ -315,7 +320,8 @@ export const PassengerView: FC<PassengerViewProps> = ({
 
   // Factura del pasaje: una línea por cada clase reservada.
   const contractData: ContractData | null = useMemo(() => {
-    if (!calculatedResult) return null;
+    if (!calculatedResult || !calculatedRoute) return null;
+    const { origin, destination, originLinkUwp, destinationLinkUwp, parsecs, jumps } = calculatedRoute;
 
     const party = (role: string, world: PassengerWorldInputs, linkUwp: string | null): ContractParty => {
       const planet = linkUwp ? recentPlanets.find(p => p.uwp === linkUwp) : undefined;
@@ -380,8 +386,7 @@ export const PassengerView: FC<PassengerViewProps> = ({
       notes: [],
     };
   }, [
-    calculatedResult, booked, selectionTotals, lang, t, parsecs, jumps, shipName,
-    origin, destination, originLinkUwp, destinationLinkUwp, recentPlanets,
+    calculatedResult, calculatedRoute, booked, selectionTotals, lang, t, shipName, recentPlanets,
   ]);
 
   const inputStyle = {
@@ -484,8 +489,8 @@ export const PassengerView: FC<PassengerViewProps> = ({
       : null;
     // Con un solo salto no hay nada que desglosar: el precio de la tabla ya
     // es el del viaje entero.
-    const perJumpText = jumps.length > 1
-      ? jumps.map(j => `J-${j} ${formatCredits(PASSAGE_PRICES[j][cls], lang)}`)
+    const perJumpText = resultJumps.length > 1
+      ? resultJumps.map(j => `J-${j} ${formatCredits(PASSAGE_PRICES[j][cls], lang)}`)
       : [];
 
     return (
@@ -610,15 +615,12 @@ export const PassengerView: FC<PassengerViewProps> = ({
                   <Field key={cls} label={t(classKey(cls))} theme={theme}>
                     {id => (
                       <>
-                        <input
+                        <NumberInput
                           id={id}
-                          type="number"
                           min={0}
                           style={{ ...inputStyle, borderLeft: `3px solid ${classColor(cls)}` }}
                           value={berths[cls]}
-                          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                            setBerths({ ...berths, [cls]: Math.max(0, parseInt(e.target.value, 10) || 0) })
-                          }
+                          onValue={seats => setBerths({ ...berths, [cls]: seats })}
                         />
                         <div style={{ fontSize: 11, color: theme.textDimmed, marginTop: 4 }}>
                           {t(berthHintKey(cls))}
@@ -639,16 +641,13 @@ export const PassengerView: FC<PassengerViewProps> = ({
             <Field label={t("passengerBrokerEffect")} theme={theme}>
               {id => (
                 <>
-                  <input
+                  <NumberInput
                     id={id}
-                    type="number"
                     min={BROKER_EFFECT_MIN}
                     max={BROKER_EFFECT_MAX}
                     style={inputStyle}
                     value={brokerEffect}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setBrokerEffect(parseClampedInt(e.target.value, BROKER_EFFECT_MIN, BROKER_EFFECT_MAX, 0))
-                    }
+                    onValue={setBrokerEffect}
                   />
                   <div style={{ fontSize: 11, color: theme.textDimmed, marginTop: 4 }}>
                     {t("passengerBrokerNote")}
@@ -659,16 +658,13 @@ export const PassengerView: FC<PassengerViewProps> = ({
             <Field label={t("passengerStewardSkill")} theme={theme}>
               {id => (
                 <>
-                  <input
+                  <NumberInput
                     id={id}
-                    type="number"
                     min={STEWARD_SKILL_MIN}
                     max={STEWARD_SKILL_MAX}
                     style={inputStyle}
                     value={stewardSkill}
-                    onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                      setStewardSkill(parseClampedInt(e.target.value, STEWARD_SKILL_MIN, STEWARD_SKILL_MAX, 0))
-                    }
+                    onValue={setStewardSkill}
                   />
                   <div style={{ fontSize: 11, color: theme.textDimmed, marginTop: 4 }}>
                     {t("passengerStewardNote")}
@@ -980,8 +976,8 @@ export const PassengerView: FC<PassengerViewProps> = ({
                   // Con varios saltos cada tramo es una línea entera: el
                   // precio de la tabla es por salto, y una sola cifra
                   // esconde cómo se reparte el cobro por el camino.
-                  const legs = jumps.length > 1
-                    ? jumps.map((j, i) => ({
+                  const legs = resultJumps.length > 1
+                    ? resultJumps.map((j, i) => ({
                         key: `${cls}-${i}`,
                         label: `${n} × ${t(classKey(cls))} · J-${j}`,
                         amount: n * PASSAGE_PRICES[j][cls],

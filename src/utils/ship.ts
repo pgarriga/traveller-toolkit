@@ -502,3 +502,53 @@ export const isFleet = (raw: unknown): raw is Fleet =>
   Array.isArray(raw.ships) &&
   raw.ships.every(isShipSheet) &&
   (raw.activeId === null || typeof raw.activeId === "string");
+
+// --- Recuperación ---------------------------------------------------------
+
+/** La fila tal cual, sin su torreta si eso es lo que no se entiende, o nada. */
+const repairComponent = (raw: unknown): ShipComponent[] => {
+  if (isComponent(raw)) return [raw];
+  if (!isRecord(raw)) return [];
+  // Una montura o un arma que esta versión no conoce: la línea conserva su
+  // nombre, sus toneladas y su potencia, y pasa a ser texto libre.
+  const { turret: _turret, ...plain } = raw;
+  return isComponent(plain) ? [plain] : [];
+};
+
+/**
+ * Una ficha que no pasa el guard, sin las partes que lo impiden: se quitan las
+ * filas ilegibles, no la nave. null si ni así se entiende.
+ */
+const repairShip = (raw: unknown): ShipSheet | null => {
+  if (isShipSheet(raw)) return raw;
+  if (!isRecord(raw)) return null;
+  const sections: Record<string, unknown> = {};
+  if (isRecord(raw.sections)) {
+    for (const [key, rows] of Object.entries(raw.sections)) {
+      sections[key] = Array.isArray(rows) ? rows.flatMap(repairComponent) : [];
+    }
+  }
+  const repaired: Record<string, unknown> = {
+    ...raw,
+    sections,
+    crewList: Array.isArray(raw.crewList) ? raw.crewList.filter(isCrewMember) : [],
+    cargoHold: Array.isArray(raw.cargoHold) ? raw.cargoHold.filter(isCargoItem) : [],
+  };
+  if (isShipSheet(repaired)) return repaired;
+  // Queda la posibilidad de que lo ilegible sean las calificaciones.
+  const { ratings: _ratings, ...unrated } = repaired;
+  return isShipSheet(unrated) ? unrated : null;
+};
+
+/**
+ * Lo que se pueda salvar de una flota que no pasa `isFleet`.
+ *
+ * El guard es todo o nada, y una sola fila ilegible en una nave borraba las
+ * demás: la flota se leía como vacía y vacía se volvía a guardar.
+ */
+export const recoverFleet = (raw: unknown): Fleet | null => {
+  if (!isRecord(raw) || !Array.isArray(raw.ships)) return null;
+  const ships = raw.ships.map(repairShip).filter((ship): ship is ShipSheet => ship !== null);
+  const active = ships.find(ship => ship.id !== undefined && ship.id === raw.activeId) ?? ships[0];
+  return { ships, activeId: active?.id ?? null };
+};

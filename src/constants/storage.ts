@@ -11,6 +11,9 @@ export const STORAGE_KEYS = {
   // activa es la que leen las dos calculadoras, así que su nombre, su bodega y
   // sus plazas de pasajero viven aquí dentro.
   fleet: "traveller-fleet",
+  // La flota tal como estaba cuando hubo que repararla al leerla: lo que no se
+  // pudo salvar sigue aquí. Ver recoverFleet en utils/ship.ts.
+  fleetBackup: "traveller-fleet-backup",
   freightSkillEffect: "traveller-freight-skill-effect",
   // Heredadas: hoy todo esto vive dentro de la nave activa, y estas claves solo
   // se leen una vez, al construir la flota, para no perder lo que el jugador ya
