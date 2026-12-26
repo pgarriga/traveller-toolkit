@@ -20,7 +20,7 @@ import {
 import { requiresWarning } from "../utils/i18n-helpers";
 import { jumpMapUrl } from "../utils/jumpMapImage";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface ParsedUWP {
   sp: StarportClass;

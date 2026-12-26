@@ -1,6 +1,6 @@
 // URL routing helpers
 
-type RoutingView = "home" | "planet" | "settings" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type RoutingView = "home" | "planet" | "settings" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface ParsedUrl {
   view: RoutingView;
@@ -25,6 +25,9 @@ export const parseUrl = (): ParsedUrl => {
   }
   if (path === "/ship") {
     return { view: "ship", uwp: null };
+  }
+  if (path === "/skills") {
+    return { view: "skills", uwp: null };
   }
   if (path === "/recent") {
     return { view: "recent", uwp: null };
@@ -57,6 +60,7 @@ export const buildUrl = (view: RoutingView, uwp: string | null = null): string =
   if (view === "recent") return `${basePath}/recent`;
   if (view === "nearby") return `${basePath}/nearby`;
   if (view === "ship") return `${basePath}/ship`;
+  if (view === "skills") return `${basePath}/skills`;
   if (view === "planet" && uwp) return `${basePath}/planet/${uwp.toUpperCase()}`;
   return basePath || "/";
 };

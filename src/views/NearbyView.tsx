@@ -32,7 +32,7 @@ import {
 import { fetchJumpWorlds } from "../utils/travellerMap";
 import { filterWorlds, jumpsFromOrigin, withDistance, worldKey } from "../utils/nearby";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface NearbyViewProps {
   theme: Theme;

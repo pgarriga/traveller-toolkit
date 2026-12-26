@@ -64,7 +64,7 @@ import { turretComponent } from "../utils/turret";
 import { saveFile } from "../utils/download";
 import { shipJsonFile } from "../utils/shipExport";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface ShipViewProps {
   theme: Theme;

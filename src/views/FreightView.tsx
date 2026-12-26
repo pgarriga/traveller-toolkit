@@ -58,7 +58,7 @@ import { roll2D, rollD6, rollD6Array, rollD6Sum } from "../utils/dice";
 import { planetToFreightWorld } from "../utils/planetToWorldInputs";
 import { formatCredits, formatTons } from "../utils/format";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface FreightViewProps {
   theme: Theme;

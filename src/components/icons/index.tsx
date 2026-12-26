@@ -126,6 +126,13 @@ export const IconShip: FC = () => (
   </svg>
 );
 
+export const IconBook: FC = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: "middle", marginRight: 6 }}>
+    <path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3z"/>
+    <path d="M21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/>
+  </svg>
+);
+
 /**
  * El icono de una herramienta, por nombre.
  *
@@ -147,5 +154,7 @@ export const toolIcon = (id: ToolIconId): ReactNode => {
       return <IconBox />;
     case "ship":
       return <IconShip />;
+    case "book":
+      return <IconBook />;
   }
 };

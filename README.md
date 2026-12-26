@@ -14,13 +14,14 @@ A modern, browser-based set of tools for the **Mongoose Traveller 2nd Edition** 
 
 | Route | Tool | What it does |
 |-------|------|--------------|
-| `/` | **Home** | Lists the available tools as cards, in three blocks: Navigation, Traffic and Ships. The Ships block lists your fleet — one card per ship, with its name and type — plus a card that creates a new one. |
+| `/` | **Home** | Lists the available tools as cards, in four blocks: Navigation, Traffic, Ships and Compendium. The Ships block lists your fleet — one card per ship, with its name and type — plus a card that creates a new one. |
 | `/search` | **Search World** | Looks up official Traveller worlds by name via the [Traveller Map](https://travellermap.com) API and jumps into the world detail with a full UWP breakdown. |
 | `/recent` | **Visited Worlds** | Standalone tool listing the worlds you've visited (persisted in `localStorage`). Sortable and editable — see [Visited Worlds](#visited-worlds) below. |
 | `/nearby` | **Worlds Near Me** | Pick the world you are on, describe your ship (jump rating, fuel range, fuel it accepts), set UWP filters, and get the matching worlds ranked by how many jumps away they are — see [Worlds Near Me](#worlds-near-me) below. |
 | `/passengers` | **Passenger Traffic** | Rolls High / Middle / Basic / Low passenger availability with the Mongoose 2e DMs and computes income. Shows the booked seats as a passage contract you can download or share as an image. |
 | `/freight` | **Freight Calculator** | Computes traffic DMs between two worlds, rolls lots automatically, and lets you pick which lots to take up to your cargo bay's capacity. Shows income live as you toggle lots, and shows the accepted lots and mail as a freight contract you can download or share as an image. |
 | `/ship` | **My Ship** | Create a ship — name it and pick its type — and edit its sheet, laid out like a stat block in the rulebook: strip out or bolt on weapons, staterooms, craft and systems. Any of the 24 "Common Spacecraft" designs can be its type — see [My Ship](#my-ship) below. |
+| `/skills` | **Skills** | Compendium of the 39 rulebook skills: a short summary of each, its specialities and the characteristics it is rolled with. Search by name or speciality, or filter by characteristic. |
 | `/settings` | **Settings** | Theme (auto / light / dark) and language (auto / Spanish / English). |
 | `/planet/{UWP}` | **World Detail** | Editable world name + UWP + zone, deep-linkable. |
 
@@ -216,7 +217,7 @@ src/
 │                       # contract, ship
 ├── utils/              # routing, uwp, freight, mail, passenger, travellerMap,
 │                       # contractImage, format, ship, dice, storage, i18n-helpers
-├── views/              # HomeView, SearchView, RecentWorldsView, ShipView,
+├── views/              # HomeView, SearchView, RecentWorldsView, ShipView, SkillsView,
 │                       # FreightView, PassengerView, PlanetView, SettingsView
 ├── test/               # Mount helper; tests sit beside the code (*.test.ts)
 ├── App.tsx             # Main orchestration: view state + routing + popstate

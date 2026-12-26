@@ -792,3 +792,60 @@ export const ShipBanner: FC<BannerProps> = ({ theme }) => (
     </g>
   </svg>
 );
+
+// ---------- Skills Banner ----------
+// Un chequeo entero: 2D + habilidad + atributo contra el 8. Los dados suman 7,
+// así que sin los modificadores no se llegaba.
+
+const DIE_PIPS: readonly (readonly [number, number])[][] = [
+  [[12, 12], [32, 12], [12, 32], [32, 32]],
+  [[12, 12], [22, 22], [32, 32]],
+];
+
+const CHECK_TERMS = [
+  { x: 290, value: "+2", label: "SKILL" },
+  { x: 420, value: "+1", label: "DEX" },
+] as const;
+
+export const SkillsBanner: FC<BannerProps> = ({ theme }) => (
+  <svg aria-hidden="true" viewBox="0 0 800 120" style={svgStyle} preserveAspectRatio="xMidYMid meet">
+    <CornerFrame color={theme.textDimmed} />
+    <text x="30" y="22" fill={theme.textDimmed} fontSize="10" fontFamily="monospace" letterSpacing="1.5">
+      {"> SKILLS"}
+    </text>
+    <text x="770" y="22" fill={theme.textDimmed} fontSize="10" fontFamily="monospace" letterSpacing="1.5" textAnchor="end">
+      AVERAGE 8+ · SUCCESS
+    </text>
+
+    {DIE_PIPS.map((pips, i) => (
+      <g key={i} transform={`translate(${130 + i * 58}, 38)`}>
+        <rect width={44} height={44} rx={6} stroke={theme.textMuted} strokeWidth={1.4} fill="none" />
+        {pips.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={3.4} fill={theme.text} />)}
+      </g>
+    ))}
+    <text x={181} y={101} fill={theme.textDimmed} fontSize="9" fontFamily="monospace" textAnchor="middle" letterSpacing="1.5">
+      2D = 7
+    </text>
+
+    {CHECK_TERMS.map(term => (
+      <g key={term.label}>
+        <rect x={term.x} y={38} width={84} height={44} stroke={theme.border} strokeWidth={1.4} fill="none" />
+        <text x={term.x + 42} y={67} fill={theme.text} fontSize="20" fontFamily="monospace" textAnchor="middle">
+          {term.value}
+        </text>
+        <text x={term.x + 42} y={101} fill={theme.textDimmed} fontSize="9" fontFamily="monospace" textAnchor="middle" letterSpacing="1.5">
+          {term.label}
+        </text>
+      </g>
+    ))}
+
+    <path d="M524 60 L568 60 M560 54 L568 60 L560 66" stroke={theme.textDimmed} strokeWidth={1.4} fill="none" />
+    <rect x={590} y={38} width={84} height={44} stroke={COLORS.primary} strokeWidth={1.4} fill={`${COLORS.primary}22`} />
+    <text x={632} y={67} fill={COLORS.primary} fontSize="20" fontFamily="monospace" fontWeight={500} textAnchor="middle">
+      10
+    </text>
+    <text x={632} y={101} fill={COLORS.primary} fontSize="9" fontFamily="monospace" textAnchor="middle" letterSpacing="1.5">
+      EFFECT 2
+    </text>
+  </svg>
+);

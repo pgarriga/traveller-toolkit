@@ -17,7 +17,7 @@ import { shipTypeName } from "../utils/ship";
 import { shipFromJson } from "../utils/shipExport";
 import { formatTons } from "../utils/format";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface HomeViewProps {
   theme: Theme;
@@ -55,13 +55,10 @@ const TOOL_CARDS: Record<ToolViewId, { descKey: string; accent: string }> = {
   recent: { descKey: "homeRecentDesc", accent: COLORS.info },
   passenger: { descKey: "homePassengerDesc", accent: COLORS.success },
   freight: { descKey: "homeFreightDesc", accent: COLORS.secondary },
+  skills: { descKey: "homeSkillsDesc", accent: COLORS.primary },
 };
 
-/**
- * Las herramientas van en tres bloques —dónde estás, qué se mueve y con qué lo
- * mueves— porque una lista de seis tarjetas sueltas no dice cuál sirve para qué.
- * Un bloque con una sola herramienta es normal: los tres son sitios donde crecer.
- */
+/** Un bloque del índice; por qué son los que son, en `constants/tools.ts`. */
 interface ToolGroup {
   key: string;
   titleKey: string;

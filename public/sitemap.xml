@@ -53,6 +53,14 @@
     <priority>0.9</priority>
   </url>
 
+  <!-- Skills compendium -->
+  <url>
+    <loc>https://pgarriga.github.io/traveller-toolkit/skills</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
   <!-- Settings -->
   <url>
     <loc>https://pgarriga.github.io/traveller-toolkit/settings</loc>

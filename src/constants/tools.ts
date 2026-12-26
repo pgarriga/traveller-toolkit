@@ -11,10 +11,10 @@
 
 /** Las vistas a las que lleva una herramienta. "ship" no está: el bloque de
  * naves no lleva herramientas, lleva la flota. */
-export type ToolViewId = "search" | "nearby" | "recent" | "passenger" | "freight";
+export type ToolViewId = "search" | "nearby" | "recent" | "passenger" | "freight" | "skills";
 
 /** El icono de cada una, por nombre: los constantes no pintan JSX. */
-export type ToolIconId = "search" | "radar" | "pin" | "users" | "box" | "ship";
+export type ToolIconId = "search" | "radar" | "pin" | "users" | "box" | "ship" | "book";
 
 interface ToolEntry {
   view: ToolViewId;
@@ -29,9 +29,9 @@ interface ToolGroupDef {
 }
 
 /**
- * Tres bloques —dónde estás, qué se mueve y con qué lo mueves— porque una lista
- * de seis herramientas sueltas no dice cuál sirve para qué. Un bloque con una
- * sola es normal: los tres son sitios donde crecer.
+ * Cuatro bloques —dónde estás, qué se mueve, con qué lo mueves y qué dice el
+ * manual— porque una lista de herramientas sueltas no dice cuál sirve para qué.
+ * Un bloque con una sola es normal: son sitios donde crecer.
  */
 export const TOOL_GROUPS: readonly ToolGroupDef[] = [
   {
@@ -60,5 +60,11 @@ export const TOOL_GROUPS: readonly ToolGroupDef[] = [
     key: "ships",
     titleKey: "homeGroupShips",
     tools: [],
+  },
+  {
+    // Consulta, no cálculo: lo que se mira en el manual a media partida.
+    key: "compendium",
+    titleKey: "homeGroupCompendium",
+    tools: [{ view: "skills", icon: "book", titleKey: "skillsTitle" }],
   },
 ];

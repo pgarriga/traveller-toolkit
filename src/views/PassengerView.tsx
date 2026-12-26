@@ -48,7 +48,7 @@ import { roll2D, rollD6Array } from "../utils/dice";
 import { planetToPassengerWorld } from "../utils/planetToWorldInputs";
 import { formatCredits } from "../utils/format";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 interface PassengerViewProps {
   theme: Theme;

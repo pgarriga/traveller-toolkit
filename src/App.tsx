@@ -25,8 +25,9 @@ import { RecentWorldsView } from "./views/RecentWorldsView";
 import { NearbyView } from "./views/NearbyView";
 import { HomeView } from "./views/HomeView";
 import { ShipView } from "./views/ShipView";
+import { SkillsView } from "./views/SkillsView";
 
-type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship";
+type ViewType = "home" | "settings" | "planet" | "freight" | "passenger" | "search" | "recent" | "nearby" | "ship" | "skills";
 
 export default function App() {
   const { t, lang, langMode, setLangMode } = useTranslation();
@@ -252,6 +253,10 @@ export default function App() {
 
   if (view === "ship") {
     return <ShipView {...commonProps} lang={lang} />;
+  }
+
+  if (view === "skills") {
+    return <SkillsView {...commonProps} lang={lang} />;
   }
 
   if (view === "recent") {
